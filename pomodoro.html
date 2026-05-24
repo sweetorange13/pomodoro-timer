@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pomodoro</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍅</text></svg>">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #140804;
+    --surface: #2a140a;
+    --text: #f0d8c0;
+    --text-dim: #b88868;
+    --work: #e07030;
+    --work-glow: rgba(224, 112, 48, 0.35);
+    --short-break: #d4a050;
+    --short-break-glow: rgba(212, 160, 80, 0.35);
+    --long-break: #c04818;
+    --long-break-glow: rgba(192, 72, 24, 0.35);
+    --ring-bg: #301810;
+    --btn-hover-scale: 1.03;
+    --radius: 14px;
+    --transition: 0.25s ease;
+  }
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-app-region: drag;
+  }
+  .app {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 24px;
+    padding: 40px 32px 32px;
+    max-width: 400px;
+    width: 100%;
+    -webkit-app-region: no-drag;
+  }
+  .title {
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 6px;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: -8px;
+  }
+  .mode-tabs {
+    display: flex;
+    gap: 6px;
+    background: var(--surface);
+    border-radius: var(--radius);
+    padding: 4px;
+  }
+  .mode-tab {
+    padding: 8px 16px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    border: none;
+    background: transparent;
+    color: var(--text-dim);
+    transition: all var(--transition);
+    letter-spacing: 0.3px;
+    white-space: nowrap;
+  }
+  .mode-tab:hover { color: var(--text); }
+  .mode-tab.active-work { background: var(--work); color: #fff; }
+  .mode-tab.active-shortBreak { background: var(--short-break); color: #111; }
+  .mode-tab.active-longBreak { background: var(--long-break); color: #fff; }
+  .mode-tab:disabled { opacity: 0.4; cursor: not-allowed; }
+  .timer-container {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 300px;
+    height: 300px;
+  }
+  .progress-ring {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    transform: rotate(-90deg);
+  }
+  .progress-ring__bg {
+    fill: none;
+    stroke: var(--ring-bg);
+    stroke-width: 7;
+  }
+  .progress-ring__circle {
+    fill: none;
+    stroke-width: 7;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.4s linear, stroke 0.4s ease;
+  }
+  .timer-text {
+    font-family: "Cascadia Code", "Consolas", "Fira Code", monospace;
+    font-size: 60px;
+    font-weight: 300;
+    letter-spacing: 2px;
+    z-index: 1;
+    transition: color 0.4s ease;
+  }
+  .phase-label {
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--text-dim);
+    margin-top: -16px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    min-height: 18px;
+  }
+  .controls {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+  }
+  .btn-main {
+    width: 220px;
+    padding: 14px 32px;
+    border-radius: 50px;
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    cursor: pointer;
+    border: none;
+    color: #fff;
+    transition: all var(--transition);
+    box-shadow: 0 4px 20px var(--work-glow);
+  }
+  .btn-main:hover { transform: scale(var(--btn-hover-scale)); }
+  .btn-main:active { transform: scale(0.97); }
+  .btn-main.work-style { background: var(--work); box-shadow: 0 4px 20px var(--work-glow); }
+  .btn-main.shortBreak-style { background: var(--short-break); box-shadow: 0 4px 20px var(--short-break-glow); color: #111; }
+  .btn-main.longBreak-style { background: var(--long-break); box-shadow: 0 4px 20px var(--long-break-glow); }
+  .btn-row {
+    display: flex;
+    gap: 10px;
+  }
+  .btn-sec {
+    padding: 9px 20px;
+    border-radius: 50px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    border: 1.5px solid var(--ring-bg);
+    background: transparent;
+    color: var(--text-dim);
+    transition: all var(--transition);
+  }
+  .btn-sec:hover { border-color: #704830; color: var(--text); }
+  .btn-sec:active { background: rgba(255,255,255,0.05); }
+  .stats {
+    display: flex;
+    gap: 28px;
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+  .stat { text-align: center; }
+  .stat-value { font-size: 22px; font-weight: 600; color: var(--text); }
+  .stat-label { font-size: 11px; margin-top: 2px; letter-spacing: 0.5px; }
+  .settings {
+    display: flex;
+    gap: 20px;
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+  .settings label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+  }
+  .settings input[type="checkbox"] {
+    accent-color: var(--work);
+    width: 15px;
+    height: 15px;
+  }
+  .tip {
+    font-size: 11px;
+    color: var(--text-dim);
+    opacity: 0.6;
+    text-align: center;
+    line-height: 1.5;
+  }
+  .tip code, .tip kbd {
+    background: var(--surface);
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 11px;
+  }
+  @media (max-width: 440px) {
+    .app { padding: 24px 16px; gap: 18px; }
+    .timer-container { width: 240px; height: 240px; }
+    .timer-text { font-size: 48px; }
+    .btn-main { width: 180px; padding: 12px 24px; font-size: 15px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="title">Pomodoro</div>
+
+  <div class="mode-tabs" id="modeTabs">
+    <button class="mode-tab active-work" data-mode="work">Work</button>
+    <button class="mode-tab" data-mode="shortBreak">Break</button>
+    <button class="mode-tab" data-mode="longBreak">Long Break</button>
+  </div>
+
+  <div class="timer-container">
+    <svg class="progress-ring" viewBox="0 0 300 300">
+      <circle class="progress-ring__bg" cx="150" cy="150" r="135"/>
+      <circle class="progress-ring__circle" id="progressCircle" cx="150" cy="150" r="135"/>
+    </svg>
+    <div class="timer-text" id="timerText">25:00</div>
+  </div>
+
+  <div class="phase-label" id="phaseLabel">&nbsp;</div>
+
+  <div class="controls">
+    <button class="btn-main work-style" id="btnMain">Start</button>
+    <div class="btn-row">
+      <button class="btn-sec" id="btnReset">Reset</button>
+      <button class="btn-sec" id="btnSkip">Skip</button>
+    </div>
+  </div>
+
+  <div class="stats" id="stats">
+    <div class="stat">
+      <div class="stat-value" id="dailyCount">0</div>
+      <div class="stat-label">Today</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value" id="totalCount">0</div>
+      <div class="stat-label">Total</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value" id="focusMinutes">0</div>
+      <div class="stat-label">Min Focused</div>
+    </div>
+  </div>
+
+  <div class="settings">
+    <label><input type="checkbox" id="chkOnTop"> Always on top</label>
+    <label><input type="checkbox" id="chkSound" checked> Sound</label>
+  </div>
+
+  <div class="tip">
+    Run <code>python launch.py</code> for desktop app window
+    &nbsp;&middot;&nbsp; <kbd>Space</kbd> start/pause &nbsp;&middot;&nbsp; <kbd>R</kbd> reset
+  </div>
+</div>
+
+<script>
+  const CIRCUMFERENCE = 2 * Math.PI * 135; // r=135 => ~848.23
+
+  const DURATIONS = { work: 25 * 60, shortBreak: 5 * 60, longBreak: 15 * 60 };
+  const MODE_LABELS = { work: 'Focus Time', shortBreak: 'Short Break', longBreak: 'Long Break' };
+
+  let audioCtx = null;
+
+  const state = {
+    mode: 'work',
+    phase: 'idle',       // 'idle' | 'running' | 'paused'
+    remainingSeconds: DURATIONS.work,
+    targetEndTime: null,
+    animationId: null,
+    soundEnabled: true,
+    alwaysOnTop: false,
+  };
+
+  // Stats loaded from localStorage
+  let stats = { completed: 0, daily: 0, date: '', totalMinutes: 0 };
+
+  // --- DOM refs ---
+  const $timerText = document.getElementById('timerText');
+  const $phaseLabel = document.getElementById('phaseLabel');
+  const $progressCircle = document.getElementById('progressCircle');
+  const $btnMain = document.getElementById('btnMain');
+  const $btnReset = document.getElementById('btnReset');
+  const $btnSkip = document.getElementById('btnSkip');
+  const $modeTabs = document.getElementById('modeTabs');
+  const $dailyCount = document.getElementById('dailyCount');
+  const $totalCount = document.getElementById('totalCount');
+  const $focusMinutes = document.getElementById('focusMinutes');
+  const $chkOnTop = document.getElementById('chkOnTop');
+  const $chkSound = document.getElementById('chkSound');
+
+  // --- Helpers ---
+  function formatTime(sec) {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+
+  function accentColor() {
+    return getComputedStyle(document.documentElement).getPropertyValue(`--${state.mode === 'longBreak' ? 'long-break' : state.mode === 'shortBreak' ? 'short-break' : 'work'}`).trim();
+  }
+
+  async function fetchBackend(endpoint, body) {
+    try {
+      await fetch(endpoint, {
+        method: body ? 'POST' : 'GET',
+        headers: body ? { 'Content-Type': 'application/json' } : undefined,
+        body: body ? JSON.stringify(body) : undefined,
+      });
+    } catch (_) { /* backend may not be available */ }
+  }
+
+  function loadStats() {
+    try {
+      const raw = localStorage.getItem('pomodoro-stats');
+      if (!raw) return { completed: 0, daily: 0, date: '', totalMinutes: 0 };
+      const s = JSON.parse(raw);
+      const today = new Date().toDateString();
+      const defaults = { completed: 0, daily: 0, date: '', totalMinutes: 0 };
+      const merged = Object.assign({}, defaults, s);
+      if (merged.date !== today) { merged.daily = 0; merged.date = today; }
+      return merged;
+    } catch (_) {
+      return { completed: 0, daily: 0, date: '', totalMinutes: 0 };
+    }
+  }
+
+  function saveStats() {
+    localStorage.setItem('pomodoro-stats', JSON.stringify(stats));
+  }
+
+  function loadSettings() {
+    try {
+      const raw = localStorage.getItem('pomodoro-settings');
+      if (!raw) return { soundEnabled: true, alwaysOnTop: false };
+      return JSON.parse(raw);
+    } catch (_) {
+      return { soundEnabled: true, alwaysOnTop: false };
+    }
+  }
+
+  function saveSettings() {
+    localStorage.setItem('pomodoro-settings', JSON.stringify({
+      soundEnabled: state.soundEnabled,
+      alwaysOnTop: state.alwaysOnTop,
+    }));
+  }
+
+  // --- Audio ---
+  function ensureAudio() {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  }
+
+  function playTone(freq, duration, type = 'sine', vol = 0.25, startDelay = 0) {
+    if (!audioCtx || !state.soundEnabled) return;
+    const t = audioCtx.currentTime + startDelay;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(vol, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(t);
+    osc.stop(t + duration);
+  }
+
+  function chimeComplete() {
+    playTone(523.25, 0.25, 'sine', 0.2, 0);
+    playTone(659.25, 0.25, 'sine', 0.2, 0.12);
+    playTone(783.99, 0.35, 'sine', 0.2, 0.24);
+  }
+
+  function chimeBreakOver() {
+    playTone(440, 0.15, 'triangle', 0.15, 0);
+    playTone(587.33, 0.15, 'triangle', 0.15, 0.15);
+    playTone(440, 0.15, 'triangle', 0.15, 0.3);
+    playTone(587.33, 0.4, 'triangle', 0.2, 0.45);
+  }
+
+  function clickSound() {
+    playTone(900, 0.04, 'sine', 0.08, 0);
+  }
+
+  // --- Notifications ---
+  function notify(title, body) {
+    if (!('Notification' in window)) return;
+    if (Notification.permission === 'granted') {
+      new Notification(title, { body });
+    } else if (Notification.permission !== 'denied') {
+      Notification.requestPermission().then(p => {
+        if (p === 'granted') new Notification(title, { body });
+      });
+    }
+  }
+
+  function requestPermissions() {
+    if ('Notification' in window && Notification.permission === 'default') {
+      Notification.requestPermission();
+    }
+    ensureAudio();
+  }
+
+  // --- UI Updates ---
+  function updateDisplay() {
+    $timerText.textContent = formatTime(state.remainingSeconds);
+
+    const total = DURATIONS[state.mode];
+    const fraction = 1 - (state.remainingSeconds / total);
+    $progressCircle.style.strokeDasharray = CIRCUMFERENCE;
+    $progressCircle.style.strokeDashoffset = CIRCUMFERENCE * fraction;
+    $progressCircle.style.stroke = accentColor();
+
+    document.title = `${formatTime(state.remainingSeconds)} - Pomodoro`;
+
+    if (state.phase === 'idle') {
+      $phaseLabel.textContent = MODE_LABELS[state.mode];
+    } else if (state.phase === 'running') {
+      $phaseLabel.textContent = MODE_LABELS[state.mode] + ' · Running';
+    } else {
+      $phaseLabel.textContent = MODE_LABELS[state.mode] + ' · Paused';
+    }
+
+    const modeKey = state.mode === 'shortBreak' ? 'shortBreak' : state.mode === 'longBreak' ? 'longBreak' : 'work';
+    $btnMain.className = `btn-main ${modeKey}-style`;
+    if (state.phase === 'running') {
+      $btnMain.textContent = 'Pause';
+    } else if (state.phase === 'paused') {
+      $btnMain.textContent = 'Resume';
+    } else {
+      $btnMain.textContent = 'Start';
+    }
+
+    $dailyCount.textContent = stats.daily;
+    $totalCount.textContent = stats.completed;
+    $focusMinutes.textContent = stats.totalMinutes;
+
+    document.querySelectorAll('.mode-tab').forEach(tab => {
+      tab.className = 'mode-tab';
+      if (tab.dataset.mode === state.mode) {
+        tab.classList.add(`active-${state.mode === 'longBreak' ? 'longBreak' : state.mode === 'shortBreak' ? 'shortBreak' : 'work'}`);
+      }
+    });
+  }
+
+  function setModeTabsEnabled(enabled) {
+    document.querySelectorAll('.mode-tab').forEach(t => {
+      t.disabled = !enabled;
+    });
+  }
+
+  // --- Timer Logic ---
+  function startTimer() {
+    state.phase = 'running';
+    state.targetEndTime = Date.now() + state.remainingSeconds * 1000;
+    setModeTabsEnabled(false);
+    updateDisplay();
+    tick();
+    requestPermissions();
+  }
+
+  function pauseTimer() {
+    if (state.animationId) { cancelAnimationFrame(state.animationId); state.animationId = null; }
+    state.phase = 'paused';
+    state.remainingSeconds = Math.max(0, Math.ceil((state.targetEndTime - Date.now()) / 1000));
+    state.targetEndTime = null;
+    setModeTabsEnabled(true);
+    updateDisplay();
+  }
+
+  function resetTimer() {
+    if (state.animationId) { cancelAnimationFrame(state.animationId); state.animationId = null; }
+    state.phase = 'idle';
+    state.mode = 'work';
+    state.remainingSeconds = DURATIONS.work;
+    state.targetEndTime = null;
+    setModeTabsEnabled(true);
+    updateDisplay();
+  }
+
+  function tick() {
+    if (state.phase !== 'running') { state.animationId = null; return; }
+
+    const now = Date.now();
+    const remaining = Math.max(0, Math.ceil((state.targetEndTime - now) / 1000));
+    state.remainingSeconds = remaining;
+    updateDisplay();
+
+    if (remaining <= 0) {
+      handleExpiry();
+      return;
+    }
+
+    state.animationId = requestAnimationFrame(() => tick());
+  }
+
+  function handleExpiry() {
+    if (state.animationId) { cancelAnimationFrame(state.animationId); state.animationId = null; }
+
+    if (state.mode === 'work') {
+      stats.completed++;
+      stats.daily++;
+      stats.totalMinutes += DURATIONS.work / 60;
+      stats.date = new Date().toDateString();
+      saveStats();
+      chimeComplete();
+      notify('Work session done!', 'Great job! Take a break.');
+
+      const nextMode = (stats.completed % 4 === 0) ? 'longBreak' : 'shortBreak';
+      state.mode = nextMode;
+      state.remainingSeconds = DURATIONS[nextMode];
+    } else {
+      chimeBreakOver();
+      notify('Break is over', 'Time to focus!');
+      state.mode = 'work';
+      state.remainingSeconds = DURATIONS.work;
+    }
+
+    state.phase = 'idle';
+    state.targetEndTime = null;
+    setModeTabsEnabled(true);
+    updateDisplay();
+    saveSettings();
+  }
+
+  function switchMode(mode) {
+    if (state.phase !== 'idle' && state.phase !== 'paused') return;
+    if (state.animationId) { cancelAnimationFrame(state.animationId); state.animationId = null; }
+    state.mode = mode;
+    state.phase = 'idle';
+    state.remainingSeconds = DURATIONS[mode];
+    state.targetEndTime = null;
+    updateDisplay();
+  }
+
+  // --- Event Handlers ---
+  $btnMain.addEventListener('click', () => {
+    clickSound();
+    if (state.phase === 'idle') startTimer();
+    else if (state.phase === 'running') pauseTimer();
+    else if (state.phase === 'paused') startTimer();
+  });
+
+  $btnReset.addEventListener('click', () => {
+    clickSound();
+    resetTimer();
+  });
+
+  $btnSkip.addEventListener('click', () => {
+    clickSound();
+    if (state.phase === 'running' || state.phase === 'paused') {
+      if (state.animationId) { cancelAnimationFrame(state.animationId); state.animationId = null; }
+      if (state.mode === 'work') {
+        const nextMode = (stats.completed % 4 === 3) ? 'longBreak' : 'shortBreak';
+        state.mode = nextMode;
+      } else {
+        state.mode = 'work';
+      }
+      state.phase = 'idle';
+      state.remainingSeconds = DURATIONS[state.mode];
+      state.targetEndTime = null;
+      setModeTabsEnabled(true);
+      updateDisplay();
+    }
+  });
+
+  $modeTabs.addEventListener('click', (e) => {
+    const tab = e.target.closest('.mode-tab');
+    if (!tab || tab.disabled) return;
+    clickSound();
+    switchMode(tab.dataset.mode);
+  });
+
+  $chkOnTop.addEventListener('change', () => {
+    state.alwaysOnTop = $chkOnTop.checked;
+    saveSettings();
+    fetchBackend('/always-on-top', { enabled: state.alwaysOnTop });
+  });
+
+  $chkSound.addEventListener('change', () => {
+    state.soundEnabled = $chkSound.checked;
+    saveSettings();
+  });
+
+  // Keyboard shortcuts — work everywhere except input fields
+  document.addEventListener('keydown', (e) => {
+    const tag = e.target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || e.target.isContentEditable) return;
+    if (e.code === 'Space') {
+      e.preventDefault();
+      $btnMain.click();
+    }
+    if (e.code === 'KeyR') {
+      $btnReset.click();
+    }
+  });
+
+  // Save state on close
+  window.addEventListener('beforeunload', () => {
+    saveStats();
+    saveSettings();
+  });
+
+  // --- Init ---
+  stats = loadStats();
+  const settings = loadSettings();
+  state.soundEnabled = settings.soundEnabled;
+  state.alwaysOnTop = settings.alwaysOnTop;
+  $chkSound.checked = state.soundEnabled;
+  $chkOnTop.checked = state.alwaysOnTop;
+  $progressCircle.style.strokeDasharray = CIRCUMFERENCE;
+  $progressCircle.style.strokeDashoffset = 0;
+  updateDisplay();
+
+  // Restore always-on-top state — retry for cold-start race
+  let topRetries = 5;
+  function syncTopState() {
+    if (state.alwaysOnTop) {
+      fetchBackend('/always-on-top', { enabled: true }).catch(() => {});
+    }
+    if (--topRetries > 0) setTimeout(syncTopState, 600);
+  }
+  syncTopState();
+</script>
+</body>
+</html>
